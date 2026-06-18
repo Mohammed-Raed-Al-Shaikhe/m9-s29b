@@ -16,10 +16,7 @@ from __future__ import annotations
 STRUCTURAL_BOOST_PER_FIELD = 0.1
 
 
-def fuse(
-    vector_results: list[dict],
-    contexts: dict[str, dict],
-) -> list[dict]:
+def fuse(vector_results: list[dict],contexts: dict[str, dict],) -> list[dict]:
     """Combine vector similarity with structural completeness into a single ranking.
 
     Arguments:
@@ -44,10 +41,29 @@ def fuse(
     A "non-empty" context field is one that is not None and (for the list
     field) not an empty list.
     """
-    # TODO: For each entry in vector_results, look up its context dict,
-    #       compute the fused score per the rule above, and assemble the
-    #       output dict.
+    
+    fused_results = []
 
-    # TODO: Sort the resulting list by fused score DESC and return it.
+    for recipe in vector_results:
+        recipe_id = recipe["recipe_id"]
+        final_score = recipe["score"]
+        context = contexts[recipe_id]
 
-    raise NotImplementedError("fuse not implemented")
+        if context["cuisine"] is not None:
+            final_score += STRUCTURAL_BOOST_PER_FIELD
+
+        if context["author"] is not None:
+            final_score += STRUCTURAL_BOOST_PER_FIELD
+
+        if context["ingredients"]:
+            final_score += STRUCTURAL_BOOST_PER_FIELD   
+
+        fused_results.append({
+            "recipe_id": recipe_id,
+            "name": recipe["name"],
+            "score": final_score,
+            "context": context,
+        })
+
+    fused_results.sort(key=lambda x: x["score"], reverse=True)
+    return fused_results
