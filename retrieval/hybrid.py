@@ -3,16 +3,14 @@
   1. Embed the natural-language query (sentence-transformers).
   2. Use Neo4j's native vector index to retrieve top-k vector-similar recipes.
   3. For each candidate recipe, traverse one Cypher hop to gather context
-     (cuisine name, author, ingredient list).
+    (cuisine name, author, ingredient list).
   4. Fuse vector similarity + structural signal into a single ranked score.
 
 Returns: list of {recipe_id, name, score, context} ordered by score DESC.
 """
 
 from __future__ import annotations
-
 from sentence_transformers import SentenceTransformer
-
 from .vector_search import vector_candidates
 from .traversal import expand_context
 from .fuse import fuse
@@ -24,24 +22,34 @@ def hybrid_retrieve(
     query: str,
     k: int = 10,
 ) -> list[dict]:
-    """Run the full hybrid pipeline for a single natural-language query.
-
-    Arguments:
-      driver: a Neo4j driver instance
-      embedder: a SentenceTransformer (from retrieval.embed.get_embedder())
-      query: the natural-language query string
-      k: the number of vector candidates to fetch and the size of the
-         returned ranked list (the fused output is sliced to top-k).
-
-    Returns: a list of at most k dicts, each {recipe_id, name, score, context},
-    ordered by fused score DESC.
     """
-    # TODO: Call vector_candidates(...) to get the top-k vector candidates.
+    Run the full hybrid pipeline for a single natural-language query.
+    """
 
-    # TODO: For each candidate, call expand_context(...) to gather its
-    #       1-hop structural context. Build a {recipe_id: context_dict} map.
+    # Step 1: Retrieve top-k vector candidates
+    vector_results = vector_candidates(
+        driver,
+        embedder,
+        query,
+        k,
+    )
 
-    # TODO: Call fuse(...) to combine vector + structural signals into a
-    #       single ranking, then return the top-k entries.
+    # Step 2: Gather graph context for each candidate
+    contexts = {}
 
-    raise NotImplementedError("hybrid_retrieve not implemented")
+    for recipe in vector_results:
+        recipe_id = recipe["recipe_id"]
+
+        contexts[recipe_id] = expand_context(
+            driver,
+            recipe_id,
+        )
+
+    # Step 3: Fuse vector scores and graph context
+    fused_results = fuse(
+        vector_results,
+        contexts,
+    )
+
+    # Step 4: Return top-k ranked results
+    return fused_results[:k]
